@@ -1,0 +1,6 @@
+{
+  "name": "Absensi Salat 5 Waktu",
+  "description": "Aplikasi absensi ibadah salat lima waktu siswa kelas 6 SDN Plosogede 1 dengan pemantauan guru secara online.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

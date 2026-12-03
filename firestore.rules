@@ -1,0 +1,376 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'muhamad226@guru.sd.belajar.id';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isStudentLinkedToUid(studentId, uid) {
+      return isValidId(studentId) &&
+             exists(/databases/$(database)/documents/students/$(studentId)) &&
+             get(/databases/$(database)/documents/students/$(studentId)).data.active == true &&
+             get(/databases/$(database)/documents/students/$(studentId)).data.linkedUserId == uid;
+    }
+
+    // --- VALIDATION HELPERS ---
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.role in ['student', 'teacher'] &&
+             (!('linkedStudentId' in data) || data.linkedStudentId == null || (data.linkedStudentId is string && data.linkedStudentId.size() <= 128)) &&
+             (!('linkedStudentName' in data) || data.linkedStudentName == null || (data.linkedStudentName is string && data.linkedStudentName.size() <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+             data.normalizedName is string && data.normalizedName.size() >= 2 && data.normalizedName.size() <= 100 &&
+             (!('nisn' in data) || data.nisn == null || (data.nisn is string && data.nisn.size() <= 30)) &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 30 &&
+             data.active is bool &&
+             (!('linkedUserId' in data) || data.linkedUserId == null || (data.linkedUserId is string && data.linkedUserId.size() <= 128)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudentLookup(data) {
+      return data.studentId is string && isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+             data.active is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrayerStatusValue(val) {
+      return val in ['belum', 'menunggu', 'terverifikasi', 'ditolak', 'izin'];
+    }
+
+    function isNonVerifiedStudentStatus(val) {
+      return val in ['belum', 'menunggu', 'izin'];
+    }
+
+    function isValidAttendance(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentId is string && isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+             data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             isValidPrayerStatusValue(data.subuhStatus) &&
+             isValidPrayerStatusValue(data.zuhurStatus) &&
+             isValidPrayerStatusValue(data.asarStatus) &&
+             isValidPrayerStatusValue(data.magribStatus) &&
+             isValidPrayerStatusValue(data.isyaStatus) &&
+             data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 5 &&
+             data.verifiedCount is int && data.verifiedCount >= 0 && data.verifiedCount <= 5 &&
+             data.percentage is int && data.percentage >= 0 && data.percentage <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrayerProof(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studentId is string && isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+             data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             data.prayerKey in ['subuh', 'zuhur', 'asar', 'magrib', 'isya'] &&
+             data.prayerLabel is string && data.prayerLabel.size() >= 2 && data.prayerLabel.size() <= 30 &&
+             data.submissionType in ['hadir', 'izin'] &&
+             (!('excuseReason' in data) || data.excuseReason == null || (data.excuseReason is string && data.excuseReason.size() <= 300)) &&
+             (!('photoBase64' in data) || data.photoBase64 == null || (data.photoBase64 is string && data.photoBase64.size() <= 500000)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             data.verificationStatus in ['menunggu', 'terverifikasi', 'ditolak'] &&
+             (!('teacherNote' in data) || data.teacherNote == null || (data.teacherNote is string && data.teacherNote.size() <= 500)) &&
+             (!('verifiedBy' in data) || data.verifiedBy == null || (data.verifiedBy is string && data.verifiedBy.size() <= 128)) &&
+             (!('verifiedAt' in data) || data.verifiedAt == null || (data.verifiedAt is timestamp && data.verifiedAt <= request.time)) &&
+             data.revisionCount is int && data.revisionCount >= 1 && data.revisionCount <= 100 &&
+             data.revisionHistory is list && data.revisionHistory.size() <= 20 &&
+             (data.revisionHistory.size() == 0 || data.revisionHistory[0] is string) &&
+             data.submittedAt is timestamp && data.submittedAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTeacherNote(data) {
+      return data.studentId is string && isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+             data.studentUserId is string && data.studentUserId.size() <= 128 &&
+             data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             (!('prayerKey' in data) || data.prayerKey == null || data.prayerKey in ['subuh', 'zuhur', 'asar', 'magrib', 'isya']) &&
+             data.note is string && data.note.size() >= 1 && data.note.size() <= 500 &&
+             data.status in ['terverifikasi', 'catatan', 'perlu_perbaikan'] &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTeacherInvite(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.invitedBy is string && data.invitedBy.size() >= 1 && data.invitedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSchoolConfig(data) {
+      return data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 120 &&
+             data.npsn is string && data.npsn.size() <= 30 &&
+             data.address is string && data.address.size() <= 250 &&
+             data.principalName is string && data.principalName.size() <= 100 &&
+             data.teacherName is string && data.teacherName.size() <= 100 &&
+             data.academicYear is string && data.academicYear.size() <= 30 &&
+             data.semester is string && data.semester.size() <= 30 &&
+             data.subuhTime is string && data.subuhTime.size() <= 20 &&
+             data.zuhurTime is string && data.zuhurTime.size() <= 20 &&
+             data.asarTime is string && data.asarTime.size() <= 20 &&
+             data.magribTime is string && data.magribTime.size() <= 20 &&
+             data.isyaTime is string && data.isyaTime.size() <= 20 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTIONS ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'linkedStudentId', 'linkedStudentName', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming()) &&
+                       (incoming().role == 'student' || isAdmin());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().role == existing().role &&
+                           incoming().email == existing().email &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'linkedStudentId', 'linkedStudentName', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId) && (isAdmin() || existing().linkedUserId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().linkedUserId == request.auth.uid);
+      allow create: if isAdmin() &&
+                       isValidId(studentId) &&
+                       incoming().keys().hasAll(['studentName', 'normalizedName', 'className', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentName', 'normalizedName', 'nisn', 'className', 'active', 'linkedUserId', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidStudent(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(studentId) &&
+                       isValidStudent(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().active == true &&
+                           (!('linkedUserId' in existing()) || existing().linkedUserId == null || existing().linkedUserId == request.auth.uid) &&
+                           incoming().linkedUserId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['linkedUserId', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    match /student_lookup/{nameSlug} {
+      allow get: if isSignedIn() && isValidId(nameSlug);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(nameSlug) &&
+                       incoming().keys().hasAll(['studentId', 'studentName', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'studentName', 'active', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidStudentLookup(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(nameSlug) &&
+                       isValidStudentLookup(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(nameSlug);
+    }
+
+    match /attendance/{attendanceId} {
+      allow get: if isSignedIn() && isValidId(attendanceId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(attendanceId) &&
+                       incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'dateKey', 'subuhStatus', 'zuhurStatus', 'asarStatus', 'magribStatus', 'isyaStatus', 'completedCount', 'verifiedCount', 'percentage', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'dateKey', 'subuhStatus', 'zuhurStatus', 'asarStatus', 'magribStatus', 'isyaStatus', 'completedCount', 'verifiedCount', 'percentage', 'createdAt', 'updatedAt']) &&
+                       isValidAttendance(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().verifiedCount == 0 &&
+                           isNonVerifiedStudentStatus(incoming().subuhStatus) &&
+                           isNonVerifiedStudentStatus(incoming().zuhurStatus) &&
+                           isNonVerifiedStudentStatus(incoming().asarStatus) &&
+                           isNonVerifiedStudentStatus(incoming().magribStatus) &&
+                           isNonVerifiedStudentStatus(incoming().isyaStatus) &&
+                           isStudentLinkedToUid(incoming().studentId, request.auth.uid)
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(attendanceId) &&
+                       isValidAttendance(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().userId == existing().userId &&
+                           incoming().studentId == existing().studentId &&
+                           incoming().dateKey == existing().dateKey &&
+                           incoming().verifiedCount == existing().verifiedCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'subuhStatus', 'zuhurStatus', 'asarStatus', 'magribStatus', 'isyaStatus', 'completedCount', 'percentage', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(attendanceId);
+    }
+
+    match /prayer_proofs/{proofId} {
+      allow get: if isSignedIn() && isValidId(proofId) && (isAdmin() || existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(proofId) &&
+                       incoming().keys().hasAll(['userId', 'studentId', 'studentName', 'dateKey', 'prayerKey', 'prayerLabel', 'submissionType', 'verificationStatus', 'revisionCount', 'revisionHistory', 'submittedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studentId', 'studentName', 'dateKey', 'prayerKey', 'prayerLabel', 'submissionType', 'excuseReason', 'photoBase64', 'photoUrl', 'verificationStatus', 'teacherNote', 'verifiedBy', 'verifiedAt', 'revisionCount', 'revisionHistory', 'submittedAt', 'createdAt', 'updatedAt']) &&
+                       isValidPrayerProof(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().verificationStatus == 'menunggu' &&
+                           !('teacherNote' in incoming()) &&
+                           !('verifiedBy' in incoming()) &&
+                           !('verifiedAt' in incoming()) &&
+                           isStudentLinkedToUid(incoming().studentId, request.auth.uid)
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(proofId) &&
+                       isValidPrayerProof(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().userId == existing().userId &&
+                           incoming().studentId == existing().studentId &&
+                           incoming().dateKey == existing().dateKey &&
+                           incoming().prayerKey == existing().prayerKey &&
+                           incoming().verificationStatus == 'menunggu' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['submissionType', 'excuseReason', 'photoBase64', 'photoUrl', 'verificationStatus', 'revisionCount', 'revisionHistory', 'submittedAt', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(proofId);
+    }
+
+    match /teacher_notes/{noteId} {
+      allow get: if isSignedIn() && isValidId(noteId) && (isAdmin() || existing().studentUserId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().studentUserId == request.auth.uid);
+      allow create: if isAdmin() &&
+                       isValidId(noteId) &&
+                       incoming().keys().hasAll(['studentId', 'studentName', 'studentUserId', 'dateKey', 'note', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'studentName', 'studentUserId', 'dateKey', 'prayerKey', 'note', 'status', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+                       isValidTeacherNote(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(noteId) &&
+                       isValidTeacherNote(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(noteId);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'addedBy', 'createdAt']) &&
+                       isValidAdminUser(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == adminUid &&
+                           incoming().uid == request.auth.uid &&
+                           request.auth.token.email_verified == true &&
+                           exists(/databases/$(database)/documents/teacher_invites/$(request.auth.token.email))
+                         )
+                       );
+      allow update, delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    match /teacher_invites/{emailKey} {
+      allow get: if isAdmin() || (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == emailKey);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               emailKey is string && emailKey.size() >= 3 && emailKey.size() <= 150 &&
+                               incoming().keys().hasAll(['email', 'invitedBy', 'createdAt']) &&
+                               incoming().keys().hasOnly(['email', 'invitedBy', 'createdAt']) &&
+                               isValidTeacherInvite(incoming());
+      allow delete: if isAdmin() && emailKey is string && emailKey.size() <= 150;
+    }
+
+    match /school_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               isValidId(configId) &&
+                               incoming().keys().hasAll(['schoolName', 'npsn', 'address', 'principalName', 'teacherName', 'academicYear', 'semester', 'subuhTime', 'zuhurTime', 'asarTime', 'magribTime', 'isyaTime', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['schoolName', 'npsn', 'address', 'principalName', 'teacherName', 'academicYear', 'semester', 'subuhTime', 'zuhurTime', 'asarTime', 'magribTime', 'isyaTime', 'updatedBy', 'updatedAt']) &&
+                               isValidSchoolConfig(incoming());
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

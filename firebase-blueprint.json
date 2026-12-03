@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Identitas akun pengguna (Siswa atau Guru/Admin) yang terhubung dengan Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID autentikasi Firebase pengguna." },
+        "email": { "type": "string", "description": "Email Google pengguna." },
+        "displayName": { "type": "string", "description": "Nama tampilan akun pengguna." },
+        "role": { "type": "string", "enum": ["student", "teacher"], "description": "Peran pengguna." },
+        "linkedStudentId": { "type": "string", "description": "ID siswa yang tertaut jika peran adalah siswa." },
+        "linkedStudentName": { "type": "string", "description": "Nama lengkap siswa yang tertaut." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembuatan akun." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembaruan akun." }
+      },
+      "required": ["userId", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Data siswa kelas 6 SDN Plosogede 1 yang didaftarkan oleh guru.",
+      "type": "object",
+      "properties": {
+        "studentName": { "type": "string", "description": "Nama lengkap siswa." },
+        "normalizedName": { "type": "string", "description": "Nama huruf kecil untuk pencocokan login siswa." },
+        "nisn": { "type": "string", "description": "Nomor Induk Siswa Nasional (opsional)." },
+        "className": { "type": "string", "description": "Nama kelas siswa, misalnya Kelas 6." },
+        "active": { "type": "boolean", "description": "Status aktif atau nonaktif siswa." },
+        "linkedUserId": { "type": "string", "description": "UID akun Google siswa yang terhubung." },
+        "createdBy": { "type": "string", "description": "UID guru pembuat data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembuatan." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pembaruan." }
+      },
+      "required": ["studentName", "normalizedName", "className", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentLookup": {
+      "title": "StudentLookup",
+      "description": "Indeks pencarian nama lengkap siswa tanpa mengekspos daftar seluruh siswa.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "ID dokumen siswa di koleksi students." },
+        "studentName": { "type": "string", "description": "Nama lengkap siswa." },
+        "active": { "type": "boolean", "description": "Status aktif siswa." },
+        "createdBy": { "type": "string", "description": "UID guru." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Catatan rekap absensi salat 5 waktu harian siswa.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID akun siswa pemilik absensi." },
+        "studentId": { "type": "string", "description": "ID siswa." },
+        "studentName": { "type": "string", "description": "Nama lengkap siswa." },
+        "dateKey": { "type": "string", "description": "Tanggal absensi format yyyy-MM-dd." },
+        "subuhStatus": { "type": "string", "enum": ["belum", "menunggu", "terverifikasi", "ditolak", "izin"] },
+        "zuhurStatus": { "type": "string", "enum": ["belum", "menunggu", "terverifikasi", "ditolak", "izin"] },
+        "asarStatus": { "type": "string", "enum": ["belum", "menunggu", "terverifikasi", "ditolak", "izin"] },
+        "magribStatus": { "type": "string", "enum": ["belum", "menunggu", "terverifikasi", "ditolak", "izin"] },
+        "isyaStatus": { "type": "string", "enum": ["belum", "menunggu", "terverifikasi", "ditolak", "izin"] },
+        "completedCount": { "type": "integer", "description": "Jumlah waktu salat yang sudah diisi (0-5)." },
+        "verifiedCount": { "type": "integer", "description": "Jumlah waktu salat yang sudah diverifikasi guru (0-5)." },
+        "percentage": { "type": "integer", "description": "Persentase pengisian harian (0-100)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentId", "studentName", "dateKey", "subuhStatus", "zuhurStatus", "asarStatus", "magribStatus", "isyaStatus", "completedCount", "verifiedCount", "percentage", "createdAt", "updatedAt"]
+    },
+    "PrayerProof": {
+      "title": "PrayerProof",
+      "description": "Foto bukti atau keterangan izin tiap waktu salat beserta riwayat revisi dan verifikasi.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID akun siswa." },
+        "studentId": { "type": "string", "description": "ID siswa." },
+        "studentName": { "type": "string", "description": "Nama lengkap siswa." },
+        "dateKey": { "type": "string", "description": "Tanggal absensi yyyy-MM-dd." },
+        "prayerKey": { "type": "string", "enum": ["subuh", "zuhur", "asar", "magrib", "isya"] },
+        "prayerLabel": { "type": "string", "description": "Nama tampilan waktu salat." },
+        "submissionType": { "type": "string", "enum": ["hadir", "izin"] },
+        "excuseReason": { "type": "string", "description": "Alasan jika tidak dapat melaksanakan atau mengunggah foto." },
+        "photoBase64": { "type": "string", "description": "Foto bukti terkompresi Base64 yang disimpan online." },
+        "photoUrl": { "type": "string", "description": "URL foto opsional." },
+        "verificationStatus": { "type": "string", "enum": ["menunggu", "terverifikasi", "ditolak"] },
+        "teacherNote": { "type": "string", "description": "Catatan verifikasi dari guru." },
+        "verifiedBy": { "type": "string", "description": "Nama atau UID guru yang memverifikasi." },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "revisionCount": { "type": "integer", "description": "Jumlah pengiriman/pembaruan foto bukti." },
+        "revisionHistory": { "type": "string", "description": "Daftar riwayat perubahan pengiriman bukti." },
+        "submittedAt": { "type": "string", "format": "date-time", "description": "Server timestamp pengiriman." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentId", "studentName", "dateKey", "prayerKey", "prayerLabel", "submissionType", "verificationStatus", "revisionCount", "revisionHistory", "submittedAt", "createdAt", "updatedAt"]
+    },
+    "TeacherNote": {
+      "title": "TeacherNote",
+      "description": "Catatan pendampingan dan riwayat komentar guru untuk siswa.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentUserId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "prayerKey": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string", "enum": ["terverifikasi", "catatan", "perlu_perbaikan"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "studentUserId", "dateKey", "note", "status", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar administrator/guru yang berwenang.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "addedBy", "createdAt"]
+    },
+    "TeacherInvite": {
+      "title": "TeacherInvite",
+      "description": "Undangan email guru untuk menjadi administrator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "invitedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "invitedBy", "createdAt"]
+    },
+    "SchoolConfig": {
+      "title": "SchoolConfig",
+      "description": "Profil SDN Plosogede 1 dan jadwal waktu salat.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string" },
+        "npsn": { "type": "string" },
+        "address": { "type": "string" },
+        "principalName": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "semester": { "type": "string" },
+        "subuhTime": { "type": "string" },
+        "zuhurTime": { "type": "string" },
+        "asarTime": { "type": "string" },
+        "magribTime": { "type": "string" },
+        "isyaTime": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolName", "npsn", "address", "principalName", "teacherName", "academicYear", "semester", "subuhTime", "zuhurTime", "asarTime", "magribTime", "isyaTime", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Akun pengguna (siswa dan guru)."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Data induk siswa kelas 6 SDN Plosogede 1."
+    },
+    "/student_lookup/{nameSlug}": {
+      "schema": { "$ref": "#/entities/StudentLookup" },
+      "description": "Indeks pencarian nama lengkap siswa untuk autentikasi siswa."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Catatan absensi harian 5 waktu salat."
+    },
+    "/prayer_proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/PrayerProof" },
+      "description": "Foto bukti dan riwayat pengiriman per waktu salat."
+    },
+    "/teacher_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/TeacherNote" },
+      "description": "Catatan dan umpan balik guru untuk siswa."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Dokumen hak akses administrator guru."
+    },
+    "/teacher_invites/{emailKey}": {
+      "schema": { "$ref": "#/entities/TeacherInvite" },
+      "description": "Daftar email guru yang diundang sebagai admin."
+    },
+    "/school_config/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "Profil sekolah SDN Plosogede 1 dan jadwal waktu salat."
+    }
+  }
+}
